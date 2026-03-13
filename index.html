@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameBot Casino</title>
+    <!-- Подключаем SDK Telegram (обязательно) [citation:3][citation:6] -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 16px;
+            background-color: var(--tg-theme-bg-color, #f2f3f7);
+            color: var(--tg-theme-text-color, #1c1c1e);
+        }
+        .game-container {
+            max-width: 400px;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+            color: var(--tg-theme-text-color, #1c1c1e);
+        }
+        .balance {
+            background: var(--tg-theme-secondary-bg-color, #e9e9ef);
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            text-align: center;
+            font-size: 18px;
+        }
+        .game-selector {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        .game-btn {
+            flex: 1;
+            padding: 12px 0;
+            border: none;
+            border-radius: 12px;
+            background: var(--tg-theme-button-color, #40a7e3);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            min-width: 100px;
+        }
+        .game-btn.active {
+            opacity: 1;
+            box-shadow: 0 0 0 2px var(--tg-theme-text-color, #1c1c1e);
+        }
+        .game-btn:active {
+            opacity: 0.7;
+        }
+        .game-area {
+            background: var(--tg-theme-secondary-bg-color, #e9e9ef);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .input-group {
+            margin-bottom: 16px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--tg-theme-hint-color, #8e8e93);
+            border-radius: 10px;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        .choice-buttons {
+            display: flex;
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .choice-btn {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid var(--tg-theme-hint-color, #8e8e93);
+            border-radius: 10px;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            cursor: pointer;
+        }
+        .choice-btn.selected {
+            background: var(--tg-theme-button-color, #40a7e3);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border-color: var(--tg-theme-button-color, #40a7e3);
+        }
+        .play-btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            background: var(--tg-theme-button-color, #40a7e3);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        .result {
+            margin-top: 16px;
+            padding: 12px;
+            border-radius: 10px;
+            background: var(--tg-theme-bg-color, #ffffff);
+            text-align: center;
+            font-weight: 500;
+        }
+        .info-text {
+            font-size: 14px;
+            color: var(--tg-theme-hint-color, #8e8e93);
+            margin-top: 8px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🎮 GameBot Casino</h1>
+        
+        <!-- Баланс (будет обновляться) -->
+        <div class="balance" id="balanceDisplay">Баланс: -- монет</div>
+        
+        <!-- Выбор игры -->
+        <div class="game-selector">
+            <button class="game-btn active" data-game="dice">🎲 Кубик</button>
+            <button class="game-btn" data-game="coin">🪙 Орёл/Решка</button>
+            <button class="game-btn" data-game="rps">✊ КНБ</button>
+        </div>
+        
+        <!-- Динамическая область игры -->
+        <div class="game-area" id="gameArea">
+            <!-- Сюда будет подставляться интерфейс выбранной игры -->
+        </div>
+        
+        <!-- Кнопка отправки результата в бота -->
+        <button class="play-btn" id="playBtn">🎮 Играть</button>
+        <div class="result" id="resultArea">👆 Сделай ставку и играй</div>
+        <div class="info-text">Результат придёт в чат с ботом</div>
+    </div>
+
+    <script>
+        // --- Инициализация Telegram Web App ---
+        const tg = window.Telegram.WebApp;
+        tg.ready(); // Сообщаем Telegram, что приложение готово [citation:2]
+        tg.expand(); // Разворачиваем на весь экран
+        
+        // --- Состояние приложения ---
+        let currentGame = 'dice';      // Текущая выбранная игра
+        let betAmount = 10;            // Ставка по умолчанию
+        let selectedChoice = 'орёл';    // Для монетки: орёл/решка
+        let selectedRPS = 'камень';     // Для КНБ: камень/ножницы/бумага
+        
+        // --- Данные пользователя из Telegram ---
+        const user = tg.initDataUnsafe?.user;
+        const userId = user?.id;
+        const username = user?.username || user?.first_name || 'Игрок';
+        
+        // --- Функция обновления интерфейса игры ---
+        function renderGame() {
+            const gameArea = document.getElementById('gameArea');
+            let html = '';
+            
+            // Общая часть: ввод ставки
+            html += `
+                <div class="input-group">
+                    <label>💰 Ставка (монет):</label>
+                    <input type="number" id="betInput" min="1" value="${betAmount}" step="1">
+                </div>
+            `;
+            
+            // Специфическая часть для каждой игры
+            if (currentGame === 'dice') {
+                html += `
+                    <div style="text-align: center; padding: 10px;">
+                        🎲 Просто брось кубик! Выигрыш при 5 или 6 (x2)
+                    </div>
+                `;
+            } 
+            else if (currentGame === 'coin') {
+                html += `
+                    <div class="choice-buttons">
+                        <button class="choice-btn ${selectedChoice === 'орёл' ? 'selected' : ''}" data-choice="орёл">🦅 Орёл</button>
+                        <button class="choice-btn ${selectedChoice === 'решка' ? 'selected' : ''}" data-choice="решка">💰 Решка</button>
+                    </div>
+                    <div style="text-align: center;">Множитель выигрыша: x1.8</div>
+                `;
+            } 
+            else if (currentGame === 'rps') {
+                html += `
+                    <div class="choice-buttons">
+                        <button class="choice-btn ${selectedRPS === 'камень' ? 'selected' : ''}" data-rps="камень">✊ Камень</button>
+                        <button class="choice-btn ${selectedRPS === 'ножницы' ? 'selected' : ''}" data-rps="ножницы">✌️ Ножницы</button>
+                        <button class="choice-btn ${selectedRPS === 'бумага' ? 'selected' : ''}" data-rps="бумага">✋ Бумага</button>
+                    </div>
+                    <div style="text-align: center;">Победа: x1.5, ничья: возврат ставки</div>
+                `;
+            }
+            
+            gameArea.innerHTML = html;
+            
+            // Навешиваем обработчики на кнопки выбора
+            document.querySelectorAll('.choice-btn[data-choice]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    selectedChoice = e.target.dataset.choice;
+                    document.querySelectorAll('.choice-btn[data-choice]').forEach(b => 
+                        b.classList.remove('selected'));
+                    e.target.classList.add('selected');
+                });
+            });
+            
+            document.querySelectorAll('.choice-btn[data-rps]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    selectedRPS = e.target.dataset.rps;
+                    document.querySelectorAll('.choice-btn[data-rps]').forEach(b => 
+                        b.classList.remove('selected'));
+                    e.target.classList.add('selected');
+                });
+            });
+            
+            // Обработчик изменения ставки
+            const betInput = document.getElementById('betInput');
+            if (betInput) {
+                betInput.addEventListener('change', (e) => {
+                    betAmount = parseInt(e.target.value) || 10;
+                    if (betAmount < 1) betAmount = 1;
+                });
+            }
+        }
+        
+        // --- Переключение между играми ---
+        document.querySelectorAll('.game-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.game-btn').forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                currentGame = e.target.dataset.game;
+                renderGame();
+            });
+        });
+        
+        // --- Отправка данных в бота ---
+        document.getElementById('playBtn').addEventListener('click', () => {
+            // Получаем актуальную ставку из поля ввода
+            const betInput = document.getElementById('betInput');
+            if (betInput) {
+                betAmount = parseInt(betInput.value) || 10;
+                if (betAmount < 1) betAmount = 1;
+            }
+            
+            // Формируем данные для отправки
+            const gameData = {
+                game: currentGame,
+                bet: betAmount
+            };
+            
+            // Добавляем специфичные для игры поля
+            if (currentGame === 'coin') {
+                gameData.choice = selectedChoice;
+            } else if (currentGame === 'rps') {
+                gameData.choice = selectedRPS;
+            }
+            
+            // Показываем, что отправляем
+            document.getElementById('resultArea').innerHTML = `⏳ Отправка ставки ${betAmount}...`;
+            
+            // Отправляем данные в бот (MainButton можно не использовать, просто sendData) [citation:1][citation:2]
+            tg.sendData(JSON.stringify(gameData));
+            
+            // Можно закрыть WebApp после отправки (опционально)
+            // tg.close();
+        });
+        
+        // --- Первоначальный рендер ---
+        renderGame();
+        
+        // --- Попытка получить начальный баланс (если бот пришлёт) ---
+        // WebApp может получать данные через initData, но для простоты оставим заглушку
+        // В реальном проекте можно передать баланс через initData или сделать отдельный запрос
+        
+        console.log('WebApp готов. Пользователь:', username);
+    </script>
+</body>
+</html>
